@@ -1,8 +1,8 @@
 {
   "title": "aerosol-error-vs-dust-day-detection-iraq: analysis code for verifying day-ahead dust forecasts against satellite aerosol and station-reported dust days in Iraq",
   "upload_type": "software",
-  "description": "Analysis code and data-download scripts for the article 'Lower Aerosol Error Does Not Mean Better Dust-Day Detection in Iraq'. Day-ahead forecasts of aerosol optical depth over the area holding 51 weather stations in Iraq (33-37.5 N, 41-46 E) are scored against the MODIS retrieval and against blowing dust reported by station observers, 2003-2024. Forecasts compared: the archived CAMS day-ahead forecast, the CAMS reanalysis, ridge regression, random forest, gradient boosting, climatology and persistence. Version 2.0.0 adds the CAMS day-ahead forecasts, moves the target to the station area, tunes the models by time-blocked cross-validation, and makes the Heidke skill score the primary event score. No data are redistributed; all inputs are public.",
-  "version": "2.0.0",
+  "description": "Analysis code and data-download scripts for the article 'Lower Aerosol Error Does Not Mean Better Dust-Day Detection in Iraq'. Day-ahead forecasts of aerosol optical depth over the area holding 51 weather stations in Iraq (33-37.5 N, 41-46 E) are scored against the MODIS retrieval and against blowing dust reported by station observers, 2003-2024. Forecasts compared: the archived CAMS day-ahead forecast, the CAMS reanalysis, ridge regression, random forest, gradient boosting, climatology and persistence. Version 2.0 adds the CAMS day-ahead forecasts, moves the target to the station area, tunes the models by time-blocked cross-validation, and makes the Heidke skill score the primary event score. No data are redistributed; all inputs are public.",
+  "version": "2.0.1",
   "creators": [
     {
       "name": "Hassen, Shaho Ismael",
