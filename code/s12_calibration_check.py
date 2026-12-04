@@ -112,6 +112,10 @@ def main():
     for col in preds.columns:
         if col != "truth":
             frame[col] = preds[col]
+    from s1b_cams_forecast import load_forecast
+    fc = load_forecast().reindex(frame.index)
+    frame["cams_forecast"] = fc["cams_fc_aod550"]
+    frame["cams_forecast_dust"] = fc["cams_fc_duaod550"]
     frame["obs_event"] = dust["blowing_day"]
 
     forecasts = [
@@ -120,6 +124,8 @@ def main():
         ("persistence", "persistence"),
         ("cams", "cams_aod550_mean"),
         ("cams_dust", "cams_duaod550_mean"),
+        ("cams_forecast", "cams_forecast"),
+        ("cams_forecast_dust", "cams_forecast_dust"),
     ] + [(c, c) for c in preds.columns if c != "truth"]
 
     fc_cols = [c for _, c in forecasts if c in frame.columns]
@@ -204,19 +210,22 @@ def main():
     # The comparison the paper's claim rests on, under every rule.
     say("=" * 74)
     say("HEADLINE COMPARISON UNDER EACH RULE")
-    say("random forest (meteorology only) minus reanalysis")
     say("=" * 74)
-    a, b = "meteo_only__random_forest", "cams"
-    for rule in ("s5", "freq_match", "val_quant"):
-        pa = preds_by_rule[rule].get(a)
-        pb = preds_by_rule[rule].get(b)
-        if pa is None or pb is None:
-            continue
-        for name, stat in (("CSI", csi_of), ("HSS", hss_of)):
-            d, lo, hi, p = block_bootstrap_delta(obs_t, pa, pb, stat)
-            verdict = "significant" if (lo > 0 or hi < 0) else "not significant"
-            say(f"  {rule:11} Δ{name} {d:+.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]  "
-                f"p = {p:.4f}  {verdict}")
+    a = "meteo_only__random_forest"
+    for b, title in (("cams_forecast", "CAMS day-ahead forecast"),
+                     ("cams", "CAMS reanalysis")):
+        say(f"random forest (meteorology only) minus {title}")
+        for rule in ("s5", "freq_match", "val_quant"):
+            pa = preds_by_rule[rule].get(a)
+            pb = preds_by_rule[rule].get(b)
+            if pa is None or pb is None:
+                continue
+            for name, stat in (("HSS", hss_of), ("CSI", csi_of)):
+                d, lo, hi, p = block_bootstrap_delta(obs_t, pa, pb, stat)
+                verdict = "significant" if (lo > 0 or hi < 0) else "not significant"
+                say(f"  {rule:11} Δ{name} {d:+.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]  "
+                    f"p = {p:.4f}  {verdict}")
+        say()
     say()
     say("Reading this. If the difference holds under freq_match and val_quant,")
     say("the ordering reported in Section 4.3 is a property of the forecasts.")

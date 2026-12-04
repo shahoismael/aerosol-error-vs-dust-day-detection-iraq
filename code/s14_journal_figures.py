@@ -488,11 +488,12 @@ def fig4_roc():
         ("meteo_only__random_forest", "Random forest, meteorology", C["blue"], "-", 1.5),
         ("climatology", "Climatology", C["orange"], "-", 1.0),
         ("cams_forecast", "CAMS day-ahead forecast, total", C["black"], "-", 1.2),
+        ("cams_forecast_dust", "CAMS day-ahead forecast, dust", C["sky"], (0, (4, 1.6)), 1.2),
         ("cams", "CAMS reanalysis, total", C["vermillion"], "-", 1.0),
         ("cams_dust", "CAMS reanalysis, dust", C["green"], (0, (4, 1.6)), 1.0),
         ("persistence", "Persistence", C["purple"], (0, (1, 1.3)), 1.1),
     ]
-    fig, ax = plt.subplots(figsize=(HALF, HALF))
+    fig, ax = plt.subplots(figsize=(HALF, HALF * 1.45))
     ax.plot([0, 1], [0, 1], color="#a6a6a6", lw=0.6, ls=(0, (3, 2)), zorder=1)
     handles = []
     for key, label, colour, style, lw in show:
@@ -518,9 +519,10 @@ def fig4_roc():
     ax.grid(True)
     ax.set_xlabel("Probability of false detection")
     ax.set_ylabel("Probability of detection")
-    ax.legend(handles=handles, loc="lower right", title="Forecast (AUC)", title_fontsize=7.2,
-              alignment="right", fontsize=6.8, frameon=True, facecolor="white",
-              edgecolor="none", framealpha=0.92, borderpad=0.4)
+    # Legend below the axes so that no curve is hidden.
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.17),
+              ncol=1, title="Forecast (AUC)", title_fontsize=7.2, fontsize=6.8,
+              frameon=False)
     save(fig, "fig4_roc_dust_day_detection")
 
 
