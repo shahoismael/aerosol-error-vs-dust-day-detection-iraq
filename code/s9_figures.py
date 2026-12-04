@@ -508,9 +508,10 @@ def table2_continuous():
         })
 
     out = pd.DataFrame(rows).sort_values("RMSE")
+    years = f"{frame.index.year.min()}-{frame.index.year.max()}"
     write_table(out, "table2_continuous",
                 f"Table 2. Continuous forecast skill on the test period, "
-                f"2021-2024. All forecasts scored on the same {n} days.")
+                f"{years}. All forecasts scored on the same {n} days.")
 
 
 def table3_events():
