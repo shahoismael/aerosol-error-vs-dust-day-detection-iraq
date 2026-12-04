@@ -21,7 +21,11 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
-DATA = os.path.join(ROOT, "datasets")
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
+DATA = os.path.join(DATA_ROOT, "datasets")
 RESULTS = os.path.join(ROOT, "results")
 os.makedirs(RESULTS, exist_ok=True)
 
@@ -251,8 +255,8 @@ def main():
     say()
 
     # MODIS
-    terra_path = glob.glob(os.path.join(DATA, "1_modis_aod", "*MOD08*.csv"))[0]
-    aqua_path = glob.glob(os.path.join(DATA, "1_modis_aod", "*MYD08*.csv"))[0]
+    terra_path = glob.glob(os.path.join(DATA, "1_modis_aod", "station_box", "*MOD08*.csv"))[0]
+    aqua_path = glob.glob(os.path.join(DATA, "1_modis_aod", "station_box", "*MYD08*.csv"))[0]
     terra = read_giovanni(terra_path)
     aqua = read_giovanni(aqua_path)
     say(f"MODIS Terra: {terra.notna().sum()} valid days, "

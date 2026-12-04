@@ -26,6 +26,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 TRAIN = range(2003, 2018)
@@ -139,6 +143,16 @@ def main():
         if col != "truth":
             frame[col] = preds[col]
 
+    from s1b_cams_forecast import load_forecast
+    fc = load_forecast().reindex(frame.index)
+    if "cams_fc_aod550" not in fc.columns:
+        raise SystemExit("run s1b_cams_forecast.py first")
+    frame["cams_forecast"] = fc["cams_fc_aod550"]
+    frame["cams_forecast_dust"] = fc["cams_fc_duaod550"]
+    val_cover = frame.loc[frame.index.year.isin(VAL), "cams_forecast"].notna().mean()
+    if val_cover < 0.9:
+        raise SystemExit(f"CAMS forecast covers only {val_cover:.0%} of the validation "
+                         "years; download 2018-2020 (12 UTC) first")
     frame["obs_event"] = dust["blowing_day"]
     frame["obs_index"] = dust["blowing_index"]
 
@@ -148,6 +162,8 @@ def main():
         ("persistence", "persistence"),
         ("cams", "cams_aod550_mean"),
         ("cams_dust", "cams_duaod550_mean"),
+        ("cams_forecast", "cams_forecast"),
+        ("cams_forecast_dust", "cams_forecast_dust"),
     ] + [(c, c) for c in preds.columns if c != "truth"]
 
     # Every forecast is scored on an identical set of days. Otherwise a forecast
@@ -185,6 +201,17 @@ def main():
         v_sweep = sweep(v["obs_event"].to_numpy().astype(int), v[col].to_numpy(), grid)
         best = v_sweep.loc[v_sweep["HSS"].idxmax()]
         threshold = best["threshold"]
+        # stability: the span of thresholds whose validation HSS is within
+        # 0.01 of the maximum. A wide span means the chosen threshold is
+        # poorly determined and can jump when one validation day changes.
+        near = v_sweep.loc[v_sweep["HSS"] >= best["HSS"] - 0.01, "threshold"]
+        thr_lo, thr_hi = float(near.min()), float(near.max())
+
+        # second rule, not tuned on the score: frequency matching. The
+        # threshold makes the forecast event frequency on validation equal
+        # the observed validation base rate (frequency bias 1).
+        base_v = float(v["obs_event"].mean())
+        thr_freq = float(np.quantile(v[col].to_numpy(), 1.0 - base_v))
 
         obs_t = t["obs_event"].to_numpy().astype(int)
         score_t = t[col].to_numpy()
@@ -192,6 +219,7 @@ def main():
 
         s = skill(obs_t, pred_t)
         hss_lo, hss_hi = bootstrap_hss(obs_t, pred_t)
+        s_freq = skill(obs_t, (score_t >= thr_freq).astype(int))
 
         t_sweep = sweep(obs_t, score_t, np.linspace(*np.nanpercentile(score_t, [1, 99]), 200))
         auc = auc_from_roc(t_sweep["POFD"].to_numpy(), t_sweep["POD"].to_numpy())
@@ -205,6 +233,14 @@ def main():
                 "HSS_lo": round(hss_lo, 4),
                 "HSS_hi": round(hss_hi, 4),
                 "AUC": round(auc, 4),
+                "thr_near_lo": round(thr_lo, 4),
+                "thr_near_hi": round(thr_hi, 4),
+                "threshold_freq": round(thr_freq, 4),
+                "HSS_freq": round(float(s_freq["HSS"]), 4),
+                "CSI_freq": round(float(s_freq["CSI"]), 4),
+                "POD_freq": round(float(s_freq["POD"]), 4),
+                "FAR_freq": round(float(s_freq["FAR"]), 4),
+                "bias_freq": round(float(s_freq["frequency_bias"]), 4),
             }
         )
 
@@ -227,6 +263,15 @@ def main():
             f"[{r['HSS_lo']:.3f}, {r['HSS_hi']:.3f}] {r['AUC']:6.3f}")
     say()
 
+    say("threshold stability and the frequency-matched rule (bias 1 on validation)")
+    say(f"  {'forecast':34} {'thr':>6} {'near-max span':>16} {'thr_f':>6} "
+        f"{'HSS_f':>6} {'CSI_f':>6} {'bias_f':>6}")
+    for _, r in scores.sort_values("HSS_freq", ascending=False).iterrows():
+        say(f"  {r['forecast']:34} {r['threshold']:6.3f} "
+            f"[{r['thr_near_lo']:.3f}, {r['thr_near_hi']:.3f}] {r['threshold_freq']:6.3f} "
+            f"{r['HSS_freq']:6.3f} {r['CSI_freq']:6.3f} {r['bias_freq']:6.2f}")
+    say()
+
     say("hits, false alarms, misses, correct negatives")
     for _, r in scores.iterrows():
         say(f"  {r['forecast']:26} H {r['hits']:4}  F {r['false_alarms']:4}  "
@@ -246,6 +291,22 @@ def main():
     for _, r in base[base.split == "test"].sort_values("rmse").iterrows():
         if r["baseline"] in lookup:
             say(f"  {r['baseline']:26} {r['rmse']:8.4f} {lookup[r['baseline']]:8.3f}")
+
+    # sensitivity: the same forecast valid at 00 UTC (night). Downloaded for the
+    # test years only, so no validation threshold exists; AUC needs none.
+    if "cams_fc00_aod550" in fc.columns:
+        say()
+        say("sensitivity: CAMS forecast valid at 00 UTC instead of 12 UTC, test AUC")
+        for label, col in [("total", "cams_fc00_aod550"), ("dust", "cams_fc00_duaod550")]:
+            s = fc[col].reindex(test.index)
+            ok = s.notna()
+            o = test.loc[ok, "obs_event"].to_numpy().astype(int)
+            v = s[ok].to_numpy()
+            sw = sweep(o, v, np.linspace(*np.nanpercentile(v, [1, 99]), 200))
+            ref = "cams_forecast" if label == "total" else "cams_forecast_dust"
+            ref_auc = scores.set_index("forecast")["AUC"].get(ref, np.nan)
+            say(f"  {label:6} 00 UTC AUC {auc_from_roc(sw['POFD'].to_numpy(), sw['POD'].to_numpy()):.3f}"
+                f"   12 UTC AUC {ref_auc:.3f}   days {int(ok.sum())}")
 
     with open(os.path.join(RESULTS, "s5_report.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(LINES) + "\n")

@@ -1,7 +1,8 @@
 {
-  "title": "dust-forecast-error-vs-event-skill-kurdistan: analysis code for satellite-based error and observer-based event skill of day-ahead dust hindcasts",
+  "title": "aerosol-error-vs-dust-day-detection-iraq: analysis code for verifying day-ahead dust forecasts against satellite aerosol and station-reported dust days in Iraq",
   "upload_type": "software",
-  "description": "Analysis code and data-download scripts for the article 'Satellite-Based Error and Observer-Based Event Skill Rank Day-Ahead Dust Hindcasts Differently over the Kurdistan Region and Mesopotamia'. Day-ahead forecasts of regional aerosol optical depth over 30-40 N, 38-50 E (2003-2024) are verified against the MODIS retrieval and against blowing dust reported by surface observers, with the event denominator restricted to stations that filed present-weather reports. No data are redistributed; all inputs are public.",
+  "description": "Analysis code and data-download scripts for the article 'Lower Aerosol Error Does Not Mean Better Dust-Day Detection in Iraq'. Day-ahead forecasts of aerosol optical depth over the area holding 51 weather stations in Iraq (33-37.5 N, 41-46 E) are scored against the MODIS retrieval and against blowing dust reported by station observers, 2003-2024. Forecasts compared: the archived CAMS day-ahead forecast, the CAMS reanalysis, ridge regression, random forest, gradient boosting, climatology and persistence. Version 2.0.0 adds the CAMS day-ahead forecasts, moves the target to the station area, tunes the models by time-blocked cross-validation, and makes the Heidke skill score the primary event score. No data are redistributed; all inputs are public.",
+  "version": "2.0.0",
   "creators": [
     {
       "name": "Hassen, Shaho Ismael",
@@ -11,15 +12,12 @@
   ],
   "license": "MIT",
   "keywords": [
-    "sand and dust storms",
-    "forecast verification",
+    "dust forecast verification",
     "present-weather observations",
     "aerosol optical depth",
-    "machine learning",
-    "Kurdistan Region",
-    "Mesopotamia",
+    "CAMS",
+    "Heidke skill score",
     "Iraq",
-    "CAMS reanalysis",
     "MODIS",
     "ERA5",
     "block bootstrap"

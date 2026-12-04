@@ -20,7 +20,18 @@ an assimilated predictor buys, and it is not the result.
 
 Models are deliberately plain. They are the instrument, not the contribution.
 
-Writes results/s4_scores.csv, results/s4_predictions.csv, results/s4_report.txt.
+Tuning is time-blocked. Hyperparameters are chosen by forward-chaining
+cross-validation over calendar years inside the training period: for each fold
+year 2013-2017 the model is fitted on all earlier training years and scored on
+that year, with the last 7 days before the fold year left out so that one dust
+episode cannot sit on both sides of the boundary. The setting with the lowest
+mean fold RMSE is refitted on all of 2003-2017. Validation (2018-2020) and test
+(2021-2024) years are never seen during tuning. Gradient boosting runs without
+its internal early stopping, which used a random, not time-blocked, hold-out.
+
+Writes results/s4_scores.csv, results/s4_predictions.csv, results/s4_tuning.csv,
+results/s4_report.txt. Tuning results are saved as they finish; an interrupted
+run resumes from the saved settings when started again.
 """
 
 import os
@@ -29,7 +40,7 @@ import time
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
-from sklearn.linear_model import RidgeCV
+from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -39,6 +50,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 TRAIN = range(2003, 2018)
@@ -48,6 +63,21 @@ TEST = range(2021, 2025)
 SEED = 20260809
 N_BOOT = 5000
 BLOCK = 7  # days, same moving-block length as S8
+
+# time-blocked tuning
+CV_YEARS = range(2013, 2018)
+GAP = 7  # days left out between the fit years and each fold year
+GRIDS = {
+    "ridge": [{"alpha": float(a)} for a in np.logspace(-3, 3, 13)],
+    "random_forest": [
+        {"min_samples_leaf": leaf, "max_features": feat}
+        for leaf in (1, 3, 5, 10) for feat in ("sqrt", 0.33)
+    ],
+    "gradient_boosting": [
+        {"learning_rate": lr, "max_leaf_nodes": nodes, "max_iter": it}
+        for lr in (0.03, 0.1) for nodes in (15, 31) for it in (200, 600)
+    ],
+}
 
 # omi_uvai is excluded: the OMI row anomaly corrupts OMAERUVd from about
 # 2013 onward, so it must not enter a model whose test period is 2021-2024.
@@ -90,27 +120,81 @@ def bootstrap_rmse(y, f, seed=SEED):
     return float(np.percentile(out, 2.5)), float(np.percentile(out, 97.5))
 
 
-def build_models():
-    return {
-        "ridge": make_pipeline(
-            StandardScaler(), RidgeCV(alphas=np.logspace(-3, 3, 25))
-        ),
-        "random_forest": RandomForestRegressor(
+def make_model(name, p):
+    if name == "ridge":
+        return make_pipeline(StandardScaler(), Ridge(alpha=p["alpha"]))
+    if name == "random_forest":
+        return RandomForestRegressor(
             n_estimators=400,
-            min_samples_leaf=3,
-            max_features="sqrt",
+            min_samples_leaf=p["min_samples_leaf"],
+            max_features=p["max_features"],
             n_jobs=-1,
             random_state=SEED,
-        ),
-        "gradient_boosting": HistGradientBoostingRegressor(
-            max_iter=600,
-            learning_rate=0.05,
-            max_leaf_nodes=31,
-            early_stopping=True,
-            validation_fraction=0.15,
-            random_state=SEED,
-        ),
-    }
+        )
+    return HistGradientBoostingRegressor(
+        max_iter=p["max_iter"],
+        learning_rate=p["learning_rate"],
+        max_leaf_nodes=p["max_leaf_nodes"],
+        early_stopping=False,
+        random_state=SEED,
+    )
+
+
+def blocked_folds(index):
+    """Forward chaining by calendar year, with a GAP-day buffer."""
+    for year in CV_YEARS:
+        start = pd.Timestamp(f"{year}-01-01")
+        fit = np.where(index < start - pd.Timedelta(days=GAP))[0]
+        score = np.where(index.year == year)[0]
+        if len(fit) and len(score):
+            yield year, fit, score
+
+
+def key_of(p):
+    return ";".join(f"{k}={p[k]}" for k in sorted(p))
+
+
+def tune(set_name, name, x, y, index, done):
+    """Return the best setting; rows already in `done` are reused."""
+    tuning_path = os.path.join(RESULTS, "s4_tuning.csv")
+    for p in GRIDS[name]:
+        k = (set_name, name, key_of(p))
+        if k in done:
+            continue
+        errs = []
+        for year, fit, score in blocked_folds(index):
+            m = make_model(name, p).fit(x[fit], y[fit])
+            errs.append(float(np.sqrt(np.mean((m.predict(x[score]) - y[score]) ** 2))))
+        done[k] = {"feature_set": set_name, "model": name, "setting": key_of(p),
+                   "cv_rmse": float(np.mean(errs)), "cv_rmse_sd": float(np.std(errs)),
+                   "folds": len(errs)}
+        pd.DataFrame(list(done.values())).to_csv(tuning_path, index=False,
+                                                 float_format="%.6f")
+    scored = [(done[(set_name, name, key_of(p))]["cv_rmse"], i)
+              for i, p in enumerate(GRIDS[name])]
+    best_rmse, best_i = min(scored)
+    return GRIDS[name][best_i], best_rmse
+
+
+def build_models(set_name="meteo_only"):
+    """Models at the tuned settings saved by this script (s4_tuning.csv)."""
+    done = load_done()
+    out = {}
+    for name, grid in GRIDS.items():
+        scored = [(done[(set_name, name, key_of(p))]["cv_rmse"], i)
+                  for i, p in enumerate(grid) if (set_name, name, key_of(p)) in done]
+        if len(scored) != len(grid):
+            raise SystemExit("run s4_models.py first: tuning results incomplete")
+        out[name] = make_model(name, grid[min(scored)[1]])
+    return out
+
+
+def load_done():
+    path = os.path.join(RESULTS, "s4_tuning.csv")
+    if not os.path.exists(path):
+        return {}
+    old = pd.read_csv(path)
+    return {(r.feature_set, r.model, r.setting): r._asdict() for r in old.itertuples(index=False)}
 
 
 def main():
@@ -161,7 +245,12 @@ def main():
         x_va, y_va = va[cols].to_numpy(), va["aod550"].to_numpy()
         x_te, y_te = te[cols].to_numpy(), te["aod550"].to_numpy()
 
-        for model_name, model in build_models().items():
+        done = load_done()
+        for model_name in GRIDS:
+            best, cv_rmse = tune(set_name, model_name, x_tr, y_tr, tr.index, done)
+            say(f"  {model_name:19} tuned {key_of(best)}  "
+                f"blocked-CV RMSE {cv_rmse:.4f}")
+            model = make_model(model_name, best)
             t0 = time.time()
             model.fit(x_tr, y_tr)
             elapsed = time.time() - t0
@@ -183,6 +272,7 @@ def main():
                         "rmse_lo": lo,
                         "rmse_hi": hi,
                         "fit_seconds": round(elapsed, 1),
+                        "setting": key_of(best),
                     }
                 )
                 if split_name in ("val", "test"):

@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "dust-forecast-error-vs-event-skill-kurdistan: analysis code for satellite-based error and observer-based event skill of day-ahead dust hindcasts"
+title: "aerosol-error-vs-dust-day-detection-iraq: analysis code for verifying day-ahead dust forecasts against satellite aerosol and station-reported dust days in Iraq"
 type: software
 authors:
   - family-names: "Hassen"
@@ -8,14 +8,14 @@ authors:
     orcid: "https://orcid.org/0000-0002-6403-7748"
     affiliation: "Department of Chemical and Petrochemical Engineering, College of Engineering, Salahaddin University-Erbil, Erbil, Iraq"
 doi: "10.5281/zenodo.24051854"
-repository-code: "https://github.com/shahoismael/dust-forecast-error-vs-event-skill-kurdistan"
+repository-code: "https://github.com/shahoismael/aerosol-error-vs-dust-day-detection-iraq"
 license: MIT
-version: "1.0.2"
-date-released: "2026-11-09"
+version: "2.0.0"
+date-released: "2026-12-04"
 keywords:
-  - sand and dust storms
-  - forecast verification
+  - dust forecast verification
   - present-weather observations
   - aerosol optical depth
-  - machine learning
-  - Kurdistan Region
+  - CAMS
+  - Heidke skill score
+  - Iraq

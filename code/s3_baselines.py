@@ -22,6 +22,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 TRAIN = range(2003, 2018)
@@ -99,6 +103,13 @@ def main():
         df["b_cams"] = df["cams_aod550_mean"]
     if "cams_duaod550_mean" in df.columns:
         df["b_cams_dust"] = df["cams_duaod550_mean"]
+
+    # CAMS day-ahead forecast, issued the day before (S1b)
+    from s1b_cams_forecast import load_forecast
+    fc = load_forecast().reindex(df.index)
+    if "cams_fc_aod550" in fc.columns:
+        df["b_cams_forecast"] = fc["cams_fc_aod550"]
+        df["b_cams_forecast_dust"] = fc["cams_fc_duaod550"]
 
     baselines = [c for c in df.columns if c.startswith("b_")]
 

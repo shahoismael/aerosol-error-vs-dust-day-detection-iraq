@@ -35,13 +35,17 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 FRACTIONS = [0.15, 0.20, 0.25, 0.30, 0.35]
 MIN_STATIONS = [2, 3, 5]
 
 MODEL = "meteo_only__random_forest"
-BASELINE = "cams"
+BASELINES = ["cams_forecast", "cams"]  # day-ahead forecast first, reanalysis second
 
 LINES = []
 
@@ -57,7 +61,9 @@ def build_frame():
     preds = pd.read_csv(os.path.join(RESULTS, "s4_predictions.csv"),
                         parse_dates=["date"]).set_index("date")
     frame = pd.DataFrame(index=daily.index)
-    frame[BASELINE] = daily["cams_aod550_mean"]
+    frame["cams"] = daily["cams_aod550_mean"]
+    from s1b_cams_forecast import load_forecast
+    frame["cams_forecast"] = load_forecast()["cams_fc_aod550"].reindex(frame.index)
     frame[MODEL] = preds[MODEL]
     return frame
 
@@ -112,57 +118,57 @@ def main():
     say("=" * 78)
     say("S13 LABEL SENSITIVITY")
     say("=" * 78)
-    say()
-    say(f"comparison: {MODEL} minus {BASELINE}")
     say("thresholds fixed on validation, applied to test, as in S5")
-    say(f"paper's setting: fraction 0.25, minimum stations 3")
-    say()
-    say(f"  {'frac':>5} {'min':>4} {'labelled':>9} {'test n':>7} {'events':>7} "
-        f"{'base':>6} {'CSI model':>10} {'CSI base':>9} {'dCSI':>8} {'dHSS':>8}")
+    say("paper's setting: fraction 0.25, minimum stations 3")
+    say("primary score: HSS")
 
     rows = []
-    for m in MIN_STATIONS:
-        for f in FRACTIONS:
-            obs = label_series(dust, f, m)
-            n_lab = int(obs.notna().sum())
-            res = evaluate(frame, obs, MODEL, BASELINE)
-            if res is None:
-                say(f"  {f:5.2f} {m:4d} {n_lab:9d}   too few labelled days")
-                continue
-            a, b = res[MODEL], res[BASELINE]
-            d_csi = a["CSI"] - b["CSI"]
-            d_hss = a["HSS"] - b["HSS"]
-            rows.append({
-                "fraction": f, "min_stations": m, "labelled_days": n_lab,
-                "test_days": res["_n_test"], "test_events": res["_events"],
-                "test_base_rate": round(res["_base"], 4),
-                "csi_model": round(a["CSI"], 4), "csi_baseline": round(b["CSI"], 4),
-                "hss_model": round(a["HSS"], 4), "hss_baseline": round(b["HSS"], 4),
-                "delta_csi": round(d_csi, 4), "delta_hss": round(d_hss, 4),
-            })
-            say(f"  {f:5.2f} {m:4d} {n_lab:9d} {res['_n_test']:7d} "
-                f"{res['_events']:7d} {res['_base']:6.1%} "
-                f"{a['CSI']:10.3f} {b['CSI']:9.3f} {d_csi:+8.3f} {d_hss:+8.3f}")
+    for baseline in BASELINES:
+        say()
+        say(f"comparison: {MODEL} minus {baseline}")
+        say(f"  {'frac':>5} {'min':>4} {'labelled':>9} {'test n':>7} {'events':>7} "
+            f"{'base':>6} {'HSS model':>10} {'HSS base':>9} {'dHSS':>8} {'dCSI':>8}")
+        for m in MIN_STATIONS:
+            for f in FRACTIONS:
+                obs = label_series(dust, f, m)
+                n_lab = int(obs.notna().sum())
+                res = evaluate(frame, obs, MODEL, baseline)
+                if res is None:
+                    say(f"  {f:5.2f} {m:4d} {n_lab:9d}   too few labelled days")
+                    continue
+                a, b = res[MODEL], res[baseline]
+                d_csi = a["CSI"] - b["CSI"]
+                d_hss = a["HSS"] - b["HSS"]
+                rows.append({
+                    "baseline": baseline,
+                    "fraction": f, "min_stations": m, "labelled_days": n_lab,
+                    "test_days": res["_n_test"], "test_events": res["_events"],
+                    "test_base_rate": round(res["_base"], 4),
+                    "csi_model": round(a["CSI"], 4), "csi_baseline": round(b["CSI"], 4),
+                    "hss_model": round(a["HSS"], 4), "hss_baseline": round(b["HSS"], 4),
+                    "delta_csi": round(d_csi, 4), "delta_hss": round(d_hss, 4),
+                })
+                say(f"  {f:5.2f} {m:4d} {n_lab:9d} {res['_n_test']:7d} "
+                    f"{res['_events']:7d} {res['_base']:6.1%} "
+                    f"{a['HSS']:10.3f} {b['HSS']:9.3f} {d_hss:+8.3f} {d_csi:+8.3f}")
 
     table = pd.DataFrame(rows)
     table.to_csv(os.path.join(RESULTS, "s13_label_sensitivity.csv"), index=False)
 
     say()
     say("=" * 78)
-    n = len(table)
-    pos_csi = int((table.delta_csi > 0).sum())
-    pos_hss = int((table.delta_hss > 0).sum())
-    say(f"cells evaluated: {n}")
-    say(f"  delta CSI positive in {pos_csi} of {n}, "
-        f"range {table.delta_csi.min():+.3f} to {table.delta_csi.max():+.3f}")
-    say(f"  delta HSS positive in {pos_hss} of {n}, "
-        f"range {table.delta_hss.min():+.3f} to {table.delta_hss.max():+.3f}")
-    if pos_csi == n and pos_hss == n:
-        say("  the sign of the result is unchanged everywhere on the grid")
-    else:
-        say("  WARNING: the sign flips somewhere on the grid. The paper must "
-            "state where, and the headline claim must be conditioned on the "
-            "label definition.")
+    for baseline in BASELINES:
+        sub = table[table.baseline == baseline]
+        n = len(sub)
+        if not n:
+            continue
+        pos_hss = int((sub.delta_hss > 0).sum())
+        pos_csi = int((sub.delta_csi > 0).sum())
+        say(f"{MODEL} vs {baseline}: {n} definitions")
+        say(f"  delta HSS (primary) positive in {pos_hss} of {n}, "
+            f"range {sub.delta_hss.min():+.3f} to {sub.delta_hss.max():+.3f}")
+        say(f"  delta CSI (secondary) positive in {pos_csi} of {n}, "
+            f"range {sub.delta_csi.min():+.3f} to {sub.delta_csi.max():+.3f}")
     say()
 
     with open(os.path.join(RESULTS, "s13_report.txt"), "w", encoding="utf-8") as fh:

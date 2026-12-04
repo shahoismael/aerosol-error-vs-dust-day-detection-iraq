@@ -22,6 +22,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 MIN_LABELLED_DAYS = 180
 SPLITS = {"training": range(2003, 2018), "validation": range(2018, 2021), "test": range(2021, 2025)}
@@ -51,7 +55,7 @@ def fixed_panel(say):
                      parse_dates=["date"], dtype={"station": str})
     st["station"] = st["station"].str.zfill(11)
     st = st[st["date"].dt.year.isin(YEARS)]
-    meta = pd.read_csv(os.path.join(ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv"), dtype=str)
+    meta = pd.read_csv(os.path.join(DATA_ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv"), dtype=str)
     meta["station"] = meta["USAF"].str.zfill(6) + meta["WBAN"].str.zfill(5)
     lat = dict(zip(meta["station"], pd.to_numeric(meta["LAT"], errors="coerce")))
     st["lat"] = st["station"].map(lat)

@@ -25,6 +25,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 FIGS = os.path.join(ROOT, "figs")
 TABLES = os.path.join(ROOT, "tables")
@@ -106,7 +110,7 @@ def fig1_domain(station):
     coords["station"] = coords["station"].astype(str).str.zfill(11)
 
     meta = pd.read_csv(
-        os.path.join(ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv"),
+        os.path.join(DATA_ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv"),
         dtype=str,
     )
     meta["STATION"] = meta["USAF"].str.zfill(6) + meta["WBAN"].str.zfill(5)
@@ -399,6 +403,27 @@ def table1_inventory(daily, dust):
                 "Completeness": f"{present / expected:.1%}",
             }
         )
+    # CAMS day-ahead forecasts (S1b), counted by valid date
+    from s1b_cams_forecast import load_forecast
+    fc = load_forecast()
+    for col, name, years in [
+        ("cams_fc_aod550", "cams_forecast_12utc", range(2018, 2024)),
+        ("cams_fc00_aod550", "cams_forecast_00utc", range(2021, 2024)),
+    ]:
+        if col not in fc.columns:
+            continue
+        span = pd.date_range(f"{min(years)}-01-01", f"{max(years)}-12-31", freq="D")
+        present = int(fc[col].reindex(span).notna().sum())
+        rows.append({
+            "Dataset": name,
+            "Years": f"{min(years)}-{max(years)}",
+            "Days available": present,
+            "Days expected": len(span),
+            "Completeness": f"{present / len(span):.1%}",
+        })
+    for r in rows:
+        if r["Dataset"] == "cams":
+            r["Dataset"] = "cams_reanalysis"
     write_table(pd.DataFrame(rows), "table1_inventory",
                 "Table 1. Data inventory and completeness.")
 
@@ -428,6 +453,10 @@ def table2_continuous():
     frame["climatology"] = frame.index.dayofyear.map(clim)
     frame["cams"] = daily["cams_aod550_mean"]
     frame["cams_dust"] = daily["cams_duaod550_mean"]
+    from s1b_cams_forecast import load_forecast
+    fc = load_forecast().reindex(frame.index)
+    frame["cams_forecast"] = fc["cams_fc_aod550"]
+    frame["cams_forecast_dust"] = fc["cams_fc_duaod550"]
     for col in preds.columns:
         if col != "truth":
             frame[col] = preds[col]
@@ -455,7 +484,7 @@ def table2_continuous():
         # frame so that the common-day set is identical to the event tables, and
         # dropped from this table only, where it would mislead. It is scored in
         # Table 3, where the target is a dust event and the comparison is fair.
-        if col == "cams_dust":
+        if col in ("cams_dust", "cams_forecast_dust"):
             continue
         f = frame[col].to_numpy()
         err = f - y
@@ -489,13 +518,20 @@ def table3_events():
     pair = pd.read_csv(os.path.join(RESULTS, "s8_paired.csv"))
 
     versus = pair[pair["comparison"].str.endswith("_vs_cams")
-                  & (pair["metric"] == "CSI")]
+                  & (pair["metric"] == "HSS")]
     csi_p = {r["comparison"].replace("_vs_cams", ""): r["p"]
              for _, r in versus.iterrows()}
     # Holm-adjusted p for the primary family (three meteorology-only models)
     csi_holm = {r["comparison"].replace("_vs_cams", ""): r["p_holm"]
                 for _, r in versus.iterrows()
                 if "p_holm" in versus.columns and pd.notna(r["p_holm"])}
+
+    versus_fc = pair[pair["comparison"].str.endswith("_vs_cams_forecast")
+                     & (pair["metric"] == "HSS")]
+    fc_p = {r["comparison"].replace("_vs_cams_forecast", ""): r["p"]
+            for _, r in versus_fc.iterrows()}
+    fc_holm = {r["comparison"].replace("_vs_cams_forecast", ""): r["p_holm"]
+               for _, r in versus_fc.iterrows() if pd.notna(r["p_holm"])}
 
     # S5 uses column names, S8 uses short labels. Bridge them explicitly so
     # the significance column is populated rather than silently blank.
@@ -508,6 +544,7 @@ def table3_events():
         "persistence": "persistence",
         "cams_dust": "cams_dust",
         "observed_aod": "observed_aod",
+        "cams": "cams",
     }
 
     rows = []
@@ -525,19 +562,27 @@ def table3_events():
                 "HSS": f"{r['HSS']:.3f}",
                 "HSS 95% CI": f"[{r['HSS_lo']:.3f}, {r['HSS_hi']:.3f}]",
                 "AUC": f"{r['AUC']:.3f}",
-                "p vs CAMS (CSI)": (
+                "p vs CAMS (HSS)": (
                     f"{csi_p[to_s8[name]]:.4f}"
                     if to_s8.get(name) in csi_p else "-"
                 ),
-                "Holm p (CSI)": (
+                "Holm p (HSS)": (
                     f"{csi_holm[to_s8[name]]:.4f}"
                     if to_s8.get(name) in csi_holm else "-"
+                ),
+                "p vs CAMS forecast (HSS)": (
+                    f"{fc_p[to_s8[name]]:.4f}"
+                    if to_s8.get(name) in fc_p else "-"
+                ),
+                "Holm p vs CAMS forecast (HSS)": (
+                    f"{fc_holm[to_s8[name]]:.4f}"
+                    if to_s8.get(name) in fc_holm else "-"
                 ),
             }
         )
     write_table(pd.DataFrame(rows), "table3_events",
                 "Table 3. Dust-day detection skill on the test period. "
-                "Thresholds fixed on validation years.")
+                "Thresholds fixed on validation years. HSS is the primary score.")
 
 
 def table4_cost():

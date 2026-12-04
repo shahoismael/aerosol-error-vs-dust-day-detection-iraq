@@ -19,6 +19,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 START, END = "2003-01-01", "2024-12-31"
@@ -43,7 +47,7 @@ def say(text=""):
 
 def main():
     meta = pd.read_csv(
-        os.path.join(ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv"),
+        os.path.join(DATA_ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv"),
         dtype=str,
     )
     meta["STATION"] = meta["USAF"].str.zfill(6) + meta["WBAN"].str.zfill(5)

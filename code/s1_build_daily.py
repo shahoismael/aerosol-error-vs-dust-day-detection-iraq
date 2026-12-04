@@ -1,10 +1,14 @@
 """
 S1 - harmonise every source onto one daily table.
 
-Target   : merged Terra and Aqua MODIS AOD 550 nm, area mean over the box
-Predictors: ERA5 pressure and single levels, reduced to area mean, spatial
-            standard deviation and west-to-east gradient; CAMS total and dust AOD;
-            OMI UV aerosol index; calendar terms
+Target   : merged Terra and Aqua MODIS AOD 550 nm, area mean over the station
+            box (33-37.5 N, 41-46 E), the area that holds all 51 stations
+Predictors: ERA5 pressure and single levels over the wider predictor domain
+            (30-40 N, 38-50 E), reduced to area mean, spatial standard deviation
+            and west-to-east and south-to-north gradients; OMI UV aerosol index;
+            calendar terms
+Reference: CAMS reanalysis total and dust AOD, cut to the same station box as
+            the target, so CAMS and the target describe the same area
 
 Writes results/s1_daily.csv and results/s1_report.txt.
 """
@@ -24,11 +28,22 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
-DATA = os.path.join(ROOT, "datasets")
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
+DATA = os.path.join(DATA_ROOT, "datasets")
 RESULTS = os.path.join(ROOT, "results")
 os.makedirs(RESULTS, exist_ok=True)
 
 START, END = "2003-01-01", "2024-12-31"
+
+# Station box. All 51 stations used lie in 33.100-37.133 N, 41.017-45.950 E.
+# The MODIS files are the Giovanni area averages for this box
+# (bbox 41,33,46,37.5; 1-degree cells centred 41.5-45.5 E, 33.5-37.5 N).
+TARGET_LAT = (33.0, 37.5)
+TARGET_LON = (41.0, 46.0)
+MODIS_DIR = "station_box"
 INDEX = pd.date_range(START, END, freq="D")
 
 LINES = []
@@ -184,14 +199,33 @@ def build_era5_single():
 
 # -------------------------------------------------------------------- CAMS --
 
+def station_box(ds, latn, lonn):
+    """Keep only the grid cells inside the station box."""
+    lat = ds[latn].values
+    lon = ds[lonn].values
+    lon = np.where(lon > 180, lon - 360, lon)
+    ilat = np.where((lat >= TARGET_LAT[0]) & (lat <= TARGET_LAT[1]))[0]
+    ilon = np.where((lon >= TARGET_LON[0]) & (lon <= TARGET_LON[1]))[0]
+    if ilat.size == 0 or ilon.size == 0:
+        raise ValueError("no CAMS grid cell inside the station box")
+    return ds.isel({latn: ilat, lonn: ilon})
+
+
 def build_cams():
     files = sorted(glob.glob(os.path.join(DATA, "3_cams", "*.zip")))
-    say(f"CAMS: {len(files)} archives")
+    say(f"CAMS: {len(files)} archives, cut to the station box")
     chunks = []
+    shown = False
     for path in files:
         for member in members(path, "cams"):
             with xr.open_dataset(member) as ds:
                 tname, latn, lonn = time_name(ds), lat_name(ds), lon_name(ds)
+                ds = station_box(ds, latn, lonn)
+                if not shown:
+                    say(f"  CAMS cells in box: {ds.sizes[latn]} lat x {ds.sizes[lonn]} lon, "
+                        f"lat {float(ds[latn].min()):.2f}-{float(ds[latn].max()):.2f}, "
+                        f"lon {float(ds[lonn].min()):.2f}-{float(ds[lonn].max()):.2f}")
+                    shown = True
                 parts = [
                     reduce_field(ds[var], tname, latn, lonn, f"cams_{var}")
                     for var in ds.data_vars
@@ -210,8 +244,9 @@ def main():
     say("=" * 70)
     say()
 
-    terra = read_giovanni(glob.glob(os.path.join(DATA, "1_modis_aod", "*MOD08*.csv"))[0])
-    aqua = read_giovanni(glob.glob(os.path.join(DATA, "1_modis_aod", "*MYD08*.csv"))[0])
+    terra = read_giovanni(glob.glob(os.path.join(DATA, "1_modis_aod", MODIS_DIR, "*MOD08*.csv"))[0])
+    aqua = read_giovanni(glob.glob(os.path.join(DATA, "1_modis_aod", MODIS_DIR, "*MYD08*.csv"))[0])
+    say(f"target box: {TARGET_LAT[0]}-{TARGET_LAT[1]} N, {TARGET_LON[0]}-{TARGET_LON[1]} E")
     terra = terra.reindex(INDEX)
     aqua = aqua.reindex(INDEX)
 

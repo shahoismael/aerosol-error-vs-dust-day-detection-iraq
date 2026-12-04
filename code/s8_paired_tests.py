@@ -24,6 +24,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 TRAIN = range(2003, 2018)
@@ -119,6 +123,10 @@ def main():
     for col in preds.columns:
         if col != "truth":
             frame[col] = preds[col]
+    from s1b_cams_forecast import load_forecast
+    fc = load_forecast().reindex(frame.index)
+    frame["cams_forecast"] = fc["cams_fc_aod550"]
+    frame["cams_forecast_dust"] = fc["cams_fc_duaod550"]
     frame["event"] = dust["blowing_day"]
 
     candidates = [
@@ -131,17 +139,25 @@ def main():
         ("persistence", "persistence"),
         ("observed_aod", "aod550"),
         ("ridge", "meteo_only__ridge"),  # appended last so earlier draws are unchanged
+        ("cams_forecast", "cams_forecast"),
+        ("cams_forecast_dust", "cams_forecast_dust"),
     ]
 
-    # thresholds set on validation, exactly as in S5
-    val = frame[frame.index.year.isin(VAL)]
-    thresholds = {}
+    # Thresholds are read from S5, so both stages use the same validation days
+    # and the same thresholds, and the two tables agree by construction.
+    s5 = pd.read_csv(os.path.join(RESULTS, "s5_event_scores.csv")).set_index("forecast")
+    s5_name = {
+        "gradient_boosting": "meteo_only__gradient_boosting",
+        "random_forest": "meteo_only__random_forest",
+        "ridge": "meteo_only__ridge",
+        "gb_plus_reanalysis": "plus_reanalysis__gradient_boosting",
+    }
+    thresholds, thresholds_freq = {}, {}
     for label, col in candidates:
-        v = val[[col, "event"]].dropna()
-        if len(v) >= 50:
-            thresholds[label] = best_threshold(
-                v["event"].to_numpy().astype(int), v[col].to_numpy()
-            )
+        key = s5_name.get(label, label)
+        if key in s5.index:
+            thresholds[label] = float(s5.loc[key, "threshold"])
+            thresholds_freq[label] = float(s5.loc[key, "threshold_freq"])
 
     keep = [c for label, c in candidates if label in thresholds]
     test = frame[frame.index.year.isin(TEST)][keep + ["event"]].dropna()
@@ -228,14 +244,31 @@ def main():
                          "ci_hi": round(hi, 4), "p": round(p, 4)})
     say()
 
+    # The real day-ahead forecast, issued the day before. Separate random
+    # streams keep the draws above unchanged.
+    for ref, offset in (("cams_forecast", 2), ("cams_forecast_dust", 3)):
+        rng_fc = np.random.default_rng(SEED + offset)
+        say(f"meteorology-only models and CAMS reanalysis vs {ref} (day-ahead, issued the day before)")
+        for label in ["ridge", "random_forest", "gradient_boosting", "cams"]:
+            if label not in binary or ref not in binary:
+                continue
+            for name, stat in [("HSS", hss), ("CSI", csi)]:
+                d, lo, hi, p = paired_test(obs, binary[label], binary[ref], stat, rng_fc)
+                say(f"  {label:20} vs {ref} {name}  {d:+.3f} [{lo:+.3f}, {hi:+.3f}]  p = {p:.4f}")
+                rows.append({"comparison": f"{label}_vs_{ref}", "metric": name,
+                             "difference": round(d, 4), "ci_lo": round(lo, 4),
+                             "ci_hi": round(hi, 4), "p": round(p, 4)})
+        say()
+
     # primary family: each meteorology-only model against CAMS,
     # Holm adjustment across the three models, separately for each metric
     family = ["ridge", "random_forest", "gradient_boosting"]
     say()
     say("primary family: meteorology-only models vs CAMS, Holm-adjusted (3 tests per metric)")
+    say("primary score: HSS. CSI is reported as a secondary score.")
     out = pd.DataFrame(rows)
     out["p_holm"] = np.nan
-    for metric in ("CSI", "HSS"):
+    for metric in ("HSS", "CSI"):
         sel = out[(out["metric"] == metric)
                   & out["comparison"].isin([f"{m}_vs_cams" for m in family])].sort_values("p")
         running = 0.0
@@ -245,7 +278,7 @@ def main():
         for i, r in out.loc[sel.index].iterrows():
             say(f"  {r['comparison']:30} {metric}  {r['difference']:+.3f} "
                 f"[{r['ci_lo']:+.3f}, {r['ci_hi']:+.3f}]  p = {r['p']:.4f}  Holm p = {r['p_holm']:.4f}")
-    for metric in ("CSI", "HSS"):
+    for metric in ("HSS", "CSI"):
         sel = out[(out["metric"] == metric)
                   & out["comparison"].isin([f"{m}_vs_cams_dust" for m in family])].sort_values("p")
         running = 0.0
@@ -254,6 +287,48 @@ def main():
             out.loc[i, "p_holm"] = round(running, 4)
         for i, r in out.loc[sel.index].iterrows():
             say(f"  {r['comparison']:30} {metric}  Holm p = {r['p_holm']:.4f}")
+    say()
+    say("primary family against the real forecast: models vs CAMS day-ahead forecast, "
+        "Holm-adjusted (3 tests per metric)")
+    for ref in ("cams_forecast", "cams_forecast_dust"):
+        for metric in ("HSS", "CSI"):
+            sel = out[(out["metric"] == metric)
+                      & out["comparison"].isin([f"{m}_vs_{ref}" for m in family])].sort_values("p")
+            running = 0.0
+            for rank, (i, r) in enumerate(sel.iterrows()):
+                running = max(running, min(1.0, (len(sel) - rank) * r["p"]))
+                out.loc[i, "p_holm"] = round(running, 4)
+            for i, r in out.loc[sel.index].iterrows():
+                say(f"  {r['comparison']:36} {metric}  {r['difference']:+.3f} "
+                    f"[{r['ci_lo']:+.3f}, {r['ci_hi']:+.3f}]  p = {r['p']:.4f}  Holm p = {r['p_holm']:.4f}")
+
+    # Sensitivity: the same primary comparisons under the frequency-matched
+    # threshold rule (not tuned on the score). Own random streams.
+    binary_f = {label: (test[col].to_numpy() >= thresholds_freq[label]).astype(int)
+                for label, col in candidates if label in thresholds_freq}
+    say()
+    say("sensitivity: frequency-matched thresholds (bias 1 on validation), HSS, Holm-adjusted")
+    extra = []
+    for ref, offset in (("cams_forecast", 4), ("cams", 5)):
+        rng_f = np.random.default_rng(SEED + offset)
+        part = []
+        for label in family:
+            d, lo, hi, p = paired_test(obs, binary_f[label], binary_f[ref], hss, rng_f)
+            part.append({"comparison": f"{label}_vs_{ref}_freqmatched", "metric": "HSS",
+                         "difference": round(d, 4), "ci_lo": round(lo, 4),
+                         "ci_hi": round(hi, 4), "p": round(p, 4)})
+        part = sorted(part, key=lambda r: r["p"])
+        running = 0.0
+        for rank, r in enumerate(part):
+            running = max(running, min(1.0, (len(part) - rank) * r["p"]))
+            r["p_holm"] = round(running, 4)
+            say(f"  {r['comparison']:44} {r['difference']:+.3f} "
+                f"[{r['ci_lo']:+.3f}, {r['ci_hi']:+.3f}]  p = {r['p']:.4f}  Holm p = {r['p_holm']:.4f}")
+        extra += part
+    say("  point HSS, frequency-matched: " + ", ".join(
+        f"{k} {hss(obs, v):.3f}" for k, v in binary_f.items()))
+    out = pd.concat([out, pd.DataFrame(extra)], ignore_index=True)
+
     out.to_csv(os.path.join(RESULTS, "s8_paired.csv"), index=False)
 
     with open(os.path.join(RESULTS, "s8_report.txt"), "w", encoding="utf-8") as fh:

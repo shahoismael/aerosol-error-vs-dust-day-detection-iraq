@@ -13,14 +13,19 @@ Free NASA Earthdata account required: https://urs.earthdata.nasa.gov
    **Combined Dark Target and Deep Blue AOD at 0.55 micron for land and ocean: Mean**
 3. Plot type **Time Series, Area-Averaged**
 4. Date range `2003-01-01` to `2024-12-31`, times `00:00` to `23:59`
-5. Region `38,30,50,40`
+5. Region `41,33,46,37.5` (the station box)
 6. Plot, then Download as CSV
 7. Repeat with keyword `MYD08_D3` for the Aqua sensor
 
-Two CSV files result, one per satellite. Place both in this folder.
+Two CSV files result, one per satellite. Place both in the subfolder `station_box/`.
 
-The analysed grid Giovanni returns is 38.5–49.5 E, 30.5–39.5 N, slightly inside the
-requested box. Report the analysed grid, not the requested one.
+Direct links:
+
+- Terra: https://giovanni.gsfc.nasa.gov/giovanni/#service=ArAvTs&starttime=2003-01-01T00:00:00Z&endtime=2024-12-31T23:59:59Z&bbox=41,33,46,37.5&data=MOD08_D3_6_1_AOD_550_Dark_Target_Deep_Blue_Combined_Mean&portal=GIOVANNI&format=json
+- Aqua: https://giovanni.gsfc.nasa.gov/giovanni/#service=ArAvTs&starttime=2003-01-01T00:00:00Z&endtime=2024-12-31T23:59:59Z&bbox=41,33,46,37.5&data=MYD08_D3_6_1_AOD_550_Dark_Target_Deep_Blue_Combined_Mean&portal=GIOVANNI&format=json
+
+The analysed grid Giovanni returns is 25 one-degree cells centred at
+41.5–45.5 E, 33.5–37.5 N. Report the analysed grid, not the requested one.
 
 ## Citation
 

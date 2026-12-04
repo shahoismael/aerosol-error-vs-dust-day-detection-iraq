@@ -45,6 +45,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 SEED = 20260809
@@ -186,7 +190,7 @@ def main():
     table.to_csv(os.path.join(RESULTS, "s12_calibration.csv"), index=False)
 
     for rule in ("s5", "freq_match", "val_quant"):
-        sub = table[table.rule == rule].sort_values("CSI", ascending=False)
+        sub = table[table.rule == rule].sort_values("HSS", ascending=False)
         say("-" * 74)
         say(f"rule: {rule}")
         say(f"  {'forecast':26} {'thr':>7} {'pos':>5} {'bias':>6} "

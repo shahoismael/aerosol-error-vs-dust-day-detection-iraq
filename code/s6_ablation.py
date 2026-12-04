@@ -14,7 +14,7 @@ import re
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
+from s4_models import build_models
 
 # Project root. Override with the ICIEAHS_ROOT environment variable, otherwise
 # the parent of this file's directory is used.
@@ -22,6 +22,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 TRAIN = range(2003, 2018)
@@ -104,10 +108,7 @@ def main():
     x_tr, y_tr = tr[features].to_numpy(), tr["aod550"].to_numpy()
     x_te, y_te = te[features].to_numpy(), te["aod550"].to_numpy()
 
-    model = HistGradientBoostingRegressor(
-        max_iter=600, learning_rate=0.05, max_leaf_nodes=31,
-        early_stopping=True, validation_fraction=0.15, random_state=SEED,
-    )
+    model = build_models("meteo_only")["gradient_boosting"]  # tuned in S4
     model.fit(x_tr, y_tr)
     base_pred = model.predict(x_te)
     base_rmse = rmse(y_te, base_pred)

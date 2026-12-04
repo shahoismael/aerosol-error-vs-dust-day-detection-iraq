@@ -47,13 +47,19 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 FIGS = os.path.join(ROOT, "figs")
-STATIONS_CSV = os.path.join(ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv")
+STATIONS_CSV = os.path.join(DATA_ROOT, "datasets", "5_noaa_isd", "stations_northern_iraq.csv")
 os.makedirs(FIGS, exist_ok=True)
 
 # Analysis box, identical to AREA in 5_code/config.py (N, W, S, E = 40, 38, 30, 50)
 LON0, LON1, LAT0, LAT1 = 38.0, 50.0, 30.0, 40.0
+# AOD target box, identical to TARGET_LAT / TARGET_LON in s1_build_daily.py
+TLON0, TLON1, TLAT0, TLAT1 = 41.0, 46.0, 33.0, 37.5
 TEST = range(2021, 2025)
 # A year enters an annual series only if at least this many days carry a label.
 # 2003 has 41 labelled days and 2004 none; every year from 2005 has 213 or more.
@@ -194,7 +200,7 @@ def load_station_meta():
 
 # ------------------------------------------------------------- figure 1 --
 
-NE_DIR = os.path.join(ROOT, "datasets", "natural_earth")
+NE_DIR = os.path.join(DATA_ROOT, "datasets", "natural_earth")
 KRI_CODES = {"IQ-DA", "IQ-AR", "IQ-SU"}          # Duhok, Erbil, Sulaymaniyah
 ZOOM = (40.6, 46.6, 32.62, 37.83)                  # panel (b) window, lon0 lon1 lat0 lat1
 CITY = "#1F3B57"
@@ -301,7 +307,9 @@ def fig1_domain():
     for name, (lon, lat) in countries.items():
         ax.text(lon, lat, name, ha="center", va="center", fontsize=5.8,
                 color="#6e6e6e", zorder=3, path_effects=HALO, transform=pc)
-    ax.text(LON1 - 0.2, LAT1 - 0.25, "Study domain", ha="right", va="top",
+    ax.add_patch(Rectangle((TLON0, TLAT0), TLON1 - TLON0, TLAT1 - TLAT0, fill=False,
+                           edgecolor=C["black"], lw=1.1, zorder=4.2, transform=pc))
+    ax.text(LON1 - 0.2, LAT1 - 0.25, "Predictor domain", ha="right", va="top",
             fontsize=6.4, style="italic", zorder=6, path_effects=HALO,
             transform=pc)
     gridlines(ax, pc, range(34, 56, 4), range(26, 46, 4))
@@ -310,6 +318,8 @@ def fig1_domain():
     # ---- (b) station network --------------------------------------------
     bx.set_extent([z0, z1, z2, z3], crs=pc)
     draw_base(bx, shp, layers, pc, iraq_lines=True, scale=1.0)
+    bx.add_patch(Rectangle((TLON0, TLAT0), TLON1 - TLON0, TLAT1 - TLAT0, fill=False,
+                           edgecolor=C["black"], lw=1.1, zorder=4.2, transform=pc))
     bx.scatter(silent["LON"], silent["LAT"], s=15, facecolor="white",
                edgecolor="#6b6b6b", linewidth=0.6, zorder=5, transform=pc)
     sc = bx.scatter(used["LON"], used["LAT"], s=22, c=used["n_days"], cmap=cmap,
@@ -364,7 +374,9 @@ def fig1_domain():
         Patch(facecolor=KRI_FILL, edgecolor=KRI_EDGE, lw=0.6,
               label="Kurdistan Region of Iraq"),
         Line2D([], [], color=C["black"], lw=1.0, ls=(0, (5, 2)),
-               label="Study domain (30–40°N, 38–50°E)"),
+               label="Predictor domain (30–40°N, 38–50°E)"),
+        Line2D([], [], color=C["black"], lw=1.1,
+               label="AOD target box (33–37.5°N, 41–46°E)"),
     ]
     fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.04, 0.0),
                ncol=1, fontsize=6.6, handletextpad=0.5, labelspacing=0.35,
@@ -475,6 +487,7 @@ def fig4_roc():
     show = [
         ("meteo_only__random_forest", "Random forest, meteorology", C["blue"], "-", 1.5),
         ("climatology", "Climatology", C["orange"], "-", 1.0),
+        ("cams_forecast", "CAMS day-ahead forecast, total", C["black"], "-", 1.2),
         ("cams", "CAMS reanalysis, total", C["vermillion"], "-", 1.0),
         ("cams_dust", "CAMS reanalysis, dust", C["green"], (0, (4, 1.6)), 1.0),
         ("persistence", "Persistence", C["purple"], (0, (1, 1.3)), 1.1),

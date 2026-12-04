@@ -51,6 +51,10 @@ ROOT = os.environ.get(
     "ICIEAHS_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
+
+# Raw data live under datasets/ in the repository root. Override with the
+# ICIEAHS_DATA environment variable to keep them elsewhere.
+DATA_ROOT = os.environ.get("ICIEAHS_DATA", ROOT)
 RESULTS = os.path.join(ROOT, "results")
 
 REPEATS = 5
@@ -205,11 +209,11 @@ def main():
         say(f"--- {set_name}: {len(cols)} predictors, "
             f"{len(tr)} training days, {len(te)} forecast days ---")
 
-        for model_name in build_models():
+        for model_name in build_models(set_name):
             walls, cpus, peaks = [], [], []
             fitted = None
             for _ in range(REPEATS):
-                model = build_models()[model_name]
+                model = build_models(set_name)[model_name]
                 with PeakRSS() as rss:
                     t0, c0 = time.perf_counter(), time.process_time()
                     model.fit(x_tr, y_tr)
