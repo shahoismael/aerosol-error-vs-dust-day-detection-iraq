@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24051854.svg)](https://doi.org/10.5281/zenodo.24051854)
 
-Analysis code for the article *Lower Aerosol Error Does Not Mean Better Dust-Day Detection in Iraq*.
+Analysis code for the article *Satellite-Based Error Misranks Dust Forecasts: Machine-Learning and Operational Models Verified Against Iraqi Station Reports*.
 
 Day-ahead forecasts of aerosol optical depth (AOD) over the area that holds 51 weather stations in Iraq are scored twice on the same days: against the MODIS retrieval, and against blowing dust reported by the station observers. The forecasts are the archived CAMS day-ahead forecast, the CAMS reanalysis, three statistical models (ridge regression, random forest, gradient boosting), climatology and persistence.
 
