@@ -106,7 +106,7 @@ Credentials live in your home directory, never in the repository; `.gitignore` e
 
 ## Citation
 
-If you use this code, please cite the article and this software: Hassen, S.I. aerosol-error-vs-dust-day-detection-iraq, version 2.0.2; Zenodo, 2026. All versions: https://doi.org/10.5281/zenodo.24051854 (see `CITATION.cff`).
+If you use this code, please cite the article and this software: Hassen, S.I. aerosol-error-vs-dust-day-detection-iraq, version 2.0.2 (https://doi.org/10.5281/zenodo.24862886); Zenodo, 2026. All versions: https://doi.org/10.5281/zenodo.24051854 (see `CITATION.cff`).
 
 ## Licence
 
