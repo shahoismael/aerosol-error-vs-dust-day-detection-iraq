@@ -62,6 +62,8 @@ Run in order from the repository root. Each stage writes to `results/`, `tables/
 | `s13_label_sensitivity.py` | the random forest against the CAMS forecast and the CAMS reanalysis under 15 event-label definitions |
 | `s14_journal_figures.py` | journal figures, PNG only |
 | `s15_reporting_numbers.py` | reporting-record numbers quoted in the text; fixed-station panels and network composition |
+| `s16_forecast_ranking_tests.py` | paired HSS and RMSE tests among the forecasts (CAMS day-ahead vs persistence, climatology, models, reanalysis) |
+| `s17_bias_decomposition.py` | bias, correlation and validation-recalibrated RMSE of the CAMS products |
 
 ## Reproducing
 
@@ -78,7 +80,7 @@ Paths resolve to the repository root. To keep results elsewhere, set `ICIEAHS_RO
 Create the free accounts listed in `datasets/`, run the download scripts, then the pipeline (PowerShell):
 
 ```
-foreach ($s in "s0_inventory","s1_build_daily","s1b_cams_forecast","s2_dust_events","s2b_kurdistan_index","s3_baselines","s4_models","s5_event_eval","s6_ablation","s7_robustness","s8_paired_tests","s10_duhok_panel","s11_compute_cost","s12_calibration_check","s13_label_sensitivity","s14_journal_figures","s15_reporting_numbers") { python "code\$s.py" }
+foreach ($s in "s0_inventory","s1_build_daily","s1b_cams_forecast","s2_dust_events","s2b_kurdistan_index","s3_baselines","s4_models","s5_event_eval","s6_ablation","s7_robustness","s8_paired_tests","s10_duhok_panel","s11_compute_cost","s12_calibration_check","s13_label_sensitivity","s14_journal_figures","s15_reporting_numbers","s16_forecast_ranking_tests","s17_bias_decomposition") { python "code\$s.py" }
 python code\s9_figures.py --tables-only
 ```
 
