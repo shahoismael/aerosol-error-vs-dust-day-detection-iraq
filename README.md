@@ -1,8 +1,18 @@
 # aerosol-error-vs-dust-day-detection-iraq
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24051854.svg)](https://doi.org/10.5281/zenodo.24051854)
+[![DOI (all versions)](https://zenodo.org/badge/DOI/10.5281/zenodo.24051854.svg)](https://doi.org/10.5281/zenodo.24051854)
+[![DOI v2.0.2](https://img.shields.io/badge/DOI%20v2.0.2-10.5281%2Fzenodo.24862886-blue)](https://doi.org/10.5281/zenodo.24862886)
+[![GitHub release](https://img.shields.io/github/v/release/shahoismael/aerosol-error-vs-dust-day-detection-iraq)](https://github.com/shahoismael/aerosol-error-vs-dust-day-detection-iraq/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](requirements.txt)
+[![Citation](https://img.shields.io/badge/Cite-CITATION.cff-green)](CITATION.cff)
+[![Data: MODIS](https://img.shields.io/badge/Data-MODIS%20AOD-informational)](https://doi.org/10.5067/MODIS/MOD08_D3.061)
+[![Data: ERA5](https://img.shields.io/badge/Data-ERA5-informational)](https://doi.org/10.24381/cds.adbb2d47)
+[![Data: CAMS](https://img.shields.io/badge/Data-CAMS-informational)](https://doi.org/10.24381/04a0b097)
+[![Data: NOAA ISD](https://img.shields.io/badge/Data-NOAA%20ISD-informational)](https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database)
+[![Last commit](https://img.shields.io/github/last-commit/shahoismael/aerosol-error-vs-dust-day-detection-iraq)](https://github.com/shahoismael/aerosol-error-vs-dust-day-detection-iraq/commits)
 
-Analysis code for the article *Satellite-Based Error Misranks Dust Forecasts: Machine-Learning and Operational Models Verified Against Iraqi Station Reports*.
+Analysis code for the article *Satellite AOD Error Misranks Machine-Learning and Operational Dust Forecasts at Iraqi Stations*.
 
 Day-ahead forecasts of aerosol optical depth (AOD) over the area that holds 51 weather stations in Iraq are scored twice on the same days: against the MODIS retrieval, and against blowing dust reported by the station observers. The forecasts are the archived CAMS day-ahead forecast, the CAMS reanalysis, three statistical models (ridge regression, random forest, gradient boosting), climatology and persistence.
 
